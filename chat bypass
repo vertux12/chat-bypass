@@ -4,6 +4,7 @@ local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
 -- Color constants
 local BUTTON_COLOR = Color3.fromRGB(130, 9, 0)
@@ -20,10 +21,15 @@ local CORNER_RADIUS = UDim.new(0, 10)
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "ChatusSimpleGui"
 ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false -- Это предотвратит исчезновение GUI после смерти
+
+-- Сохраняем последнюю позицию GUI и кнопки
+local lastFramePosition = nil
+local lastRevealButtonPosition = nil
 
 local Frame = Instance.new("Frame")
 Frame.Size = UDim2.new(0, 320, 0, 120)
-Frame.Position = UDim2.new(0.5, -160, 0.8, -60)
+Frame.Position = UDim2.new(0.5, -160, 0.8, -60) -- Начальная позиция
 Frame.BackgroundColor3 = INTERFACE_COLOR
 Frame.BorderSizePixel = 0
 Frame.Parent = ScreenGui
@@ -100,7 +106,7 @@ ToggleButtonCorner.Parent = ToggleButton
 -- Circular Reveal Button (hidden by default)
 local RevealButton = Instance.new("TextButton")
 RevealButton.Size = UDim2.new(0, 60, 0, 60)
-RevealButton.Position = UDim2.new(0.5, -30, 0.8, -30)
+RevealButton.Position = UDim2.new(0.5, -30, 0.8, -30) -- Начальная позиция
 RevealButton.BackgroundColor3 = REVEAL_CIRCLE_COLOR
 RevealButton.TextColor3 = REVEAL_TEXT_COLOR
 RevealButton.Font = Enum.Font.GothamSemibold
@@ -140,19 +146,27 @@ AuthorLabel.TextXAlignment = Enum.TextXAlignment.Left
 AuthorLabel.TextTransparency = 0.3
 AuthorLabel.Parent = Frame
 
+-- Инициализация последних позиций
+lastFramePosition = Frame.Position
+lastRevealButtonPosition = RevealButton.Position
+
 -- Hide chat GUI with animation and show circular button
 local function hideChatGui()
-    local tween = TweenService:Create(Frame, TweenInfo.new(tweenTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1, Position = UDim2.new(Frame.Position.X.Scale, Frame.Position.X.Offset, Frame.Position.Y.Scale, Frame.Position.Y.Offset + 40)})
+    lastFramePosition = Frame.Position -- Сохраняем текущую позицию
+    
+    local tween = TweenService:Create(Frame, TweenInfo.new(tweenTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        BackgroundTransparency = 1, 
+        Position = UDim2.new(Frame.Position.X.Scale, Frame.Position.X.Offset, Frame.Position.Y.Scale, Frame.Position.Y.Offset + 40)
+    })
+    
     for _, child in Frame:GetChildren() do
         if child ~= ToggleButton then
             if child:IsA("GuiObject") then
                 if child == Title then
-                    -- Only tween TextTransparency for Title, never BackgroundTransparency
                     TweenService:Create(child, TweenInfo.new(tweenTime), {TextTransparency = 1}):Play()
                     child.BackgroundColor3 = INTERFACE_COLOR
                     child.BackgroundTransparency = 1
                 elseif child == AuthorLabel then
-                    -- Only tween TextTransparency for AuthorLabel, never BackgroundTransparency
                     TweenService:Create(child, TweenInfo.new(tweenTime), {TextTransparency = 0.3}):Play()
                     child.BackgroundTransparency = 1
                 else
@@ -161,11 +175,14 @@ local function hideChatGui()
             end
         end
     end
+    
     tween:Play()
     tween.Completed:Connect(function()
         Frame.Visible = false
         RevealButton.Visible = true
-        RevealButton.Position = UDim2.new(Frame.Position.X.Scale, Frame.Position.X.Offset + 130, Frame.Position.Y.Scale, Frame.Position.Y.Offset + 30)
+        -- Позиция кнопки раскрытия теперь будет рядом с последней позицией фрейма
+        RevealButton.Position = UDim2.new(lastFramePosition.X.Scale, lastFramePosition.X.Offset + 130, lastFramePosition.Y.Scale, lastFramePosition.Y.Offset + 30)
+        lastRevealButtonPosition = RevealButton.Position -- Сохраняем позицию кнопки раскрытия
         RevealButton.BackgroundTransparency = 0
         RevealButton.TextTransparency = 0
         RevealButton.Text = "V"
@@ -179,16 +196,20 @@ end
 -- Reveal chat GUI with animation and hide circular button
 local function revealChatGui()
     Frame.Visible = true
-    local tween = TweenService:Create(Frame, TweenInfo.new(tweenTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0, Position = UDim2.new(0.5, -160, 0.8, -60)})
+    Frame.Position = lastFramePosition -- Восстанавливаем последнюю позицию фрейма
+    
+    local tween = TweenService:Create(Frame, TweenInfo.new(tweenTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        BackgroundTransparency = 0, 
+        Position = lastFramePosition
+    })
+    
     for _, child in Frame:GetChildren() do
         if child:IsA("GuiObject") then
             if child == Title then
-                -- Only tween TextTransparency for Title, never BackgroundTransparency
                 TweenService:Create(child, TweenInfo.new(tweenTime), {TextTransparency = 0}):Play()
                 child.BackgroundColor3 = INTERFACE_COLOR
                 child.BackgroundTransparency = 1
             elseif child == AuthorLabel then
-                -- Only tween TextTransparency for AuthorLabel, never BackgroundTransparency
                 TweenService:Create(child, TweenInfo.new(tweenTime), {TextTransparency = 0.3}):Play()
                 child.BackgroundTransparency = 1
             else
@@ -196,6 +217,7 @@ local function revealChatGui()
             end
         end
     end
+    
     tween:Play()
     RevealButton.Visible = false
 end
@@ -217,12 +239,14 @@ local startPos = nil
 
 local function updateDrag(input)
     local delta = input.Position - dragStart
-    Frame.Position = UDim2.new(
+    local newPosition = UDim2.new(
         startPos.X.Scale,
         startPos.X.Offset + delta.X,
         startPos.Y.Scale,
         startPos.Y.Offset + delta.Y
     )
+    Frame.Position = newPosition
+    lastFramePosition = newPosition -- Обновляем последнюю позицию при перемещении
 end
 
 Frame.InputBegan:Connect(function(input)
@@ -259,12 +283,14 @@ local startPosCircle = nil
 
 local function updateDragCircle(input)
     local delta = input.Position - dragStartCircle
-    RevealButton.Position = UDim2.new(
+    local newPosition = UDim2.new(
         startPosCircle.X.Scale,
         startPosCircle.X.Offset + delta.X,
         startPosCircle.Y.Scale,
         startPosCircle.Y.Offset + delta.Y
     )
+    RevealButton.Position = newPosition
+    lastRevealButtonPosition = newPosition -- Обновляем последнюю позицию кнопки раскрытия
 end
 
 RevealButton.InputBegan:Connect(function(input)
